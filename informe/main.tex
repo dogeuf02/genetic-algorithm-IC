@@ -1,0 +1,288 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+\setlength{\textfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{0pt}
+
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.2em}
+
+\begin{document}
+
+\title{Taller Algoritmos Genéticos}
+
+\author{
+\IEEEauthorblockN{David Stiven Muñoz Amaya}
+\IEEEauthorblockA{
+Inteligencia Computacional Aplicada --- Prof. César Andrey Perdomo Charry\\
+Universidad Distrital Francisco José de Caldas, Bogotá, Colombia\\
+dsmunoza@udistrital.edu.co \,|\, \url{https://github.com/dogeuf02/genetic-algorithm-IC}
+}
+}
+
+\maketitle
+
+\begin{abstract}
+Desarrollo de aplicación de escritorio parametrizable para Algoritmos Genéticos con codificación binaria, desarrollada en Python bajo una arquitectura desacoplada Vista--Controlador--Motor. Desde la interfaz se configuran las funciones de prueba Rastrigin, Himmelblau y Peaks, la longitud de codificación ($L$ o precisión $\varepsilon$), los operadores de selección, cruce y mutación, el elitismo y los criterios de parada combinables con gráficas en tiempo real. Asimismo, se ejecuta un protocolo de 90 corridas independientes sobre los experimentos E1, E2 y E3, semillas 1 a 10, para analizar presión selectiva, exploración y explotación.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Algoritmo genético binario, codificación binaria, operadores genéticos, presión selectiva, PySide6, optimización multimodal.
+\end{IEEEkeywords}
+
+
+\section{Fundamentos}
+
+Los Algoritmos Genéticos (AG), propuestos originalmente por Holland~\cite{holland1992}, constituyen métodos de búsqueda estocástica inspirados en la evolución natural. A diferencia de los métodos basados en gradiente, un AG no requiere derivabilidad ni continuidad de la función objetivo $f(\mathbf{x})$, lo que resulta idóneo para problemas multimodales con múltiples óptimos locales~\cite{michalewicz1996,eiben2015}.
+
+\subsection{Ciclo generacional y codificación binaria}
+El AG mantiene una población $P$ de $N$ individuos (cromosomas) que evoluciona durante un máximo de $T$ generaciones aplicando en orden selección, cruce, mutación y reemplazo generacional con elitismo. En codificación binaria obligatoria, cada variable real $x_j \in [a_j, b_j]$ ($j = 1,\dots,n$) se representa mediante un segmento de $L$ bits, formando cromosomas de longitud total $\ell = n \cdot L$. La población inicial se genera asignando cada bit con probabilidad $0.5$.
+
+Dado un segmento binario con bits $s_k \in \{0,1\}$ (con $k=0$ en el bit menos significativo a la derecha), su entero asociado $D_j \in [0, 2^L - 1]$ y su valor decodificado $x_j$ son:
+\begin{equation}
+D_j = \sum_{k=0}^{L-1} s_k 2^{k}, \qquad
+x_j = a_j + (b_j - a_j)\frac{D_j}{2^L - 1}.
+\end{equation}
+Dado que $D_j$ permanece acotado en $[0, 2^L - 1]$, toda variable decodificada satisface automáticamente los límites del dominio sin requerir reparación posterior. La resolución de discretización es $(b_j - a_j)/(2^L - 1)$; para garantizar una precisión $\varepsilon$, el número de bits requerido es:
+\begin{equation}
+L = \left\lceil \log_2\!\left(\frac{b_j - a_j}{\varepsilon} + 1\right) \right\rceil.
+\end{equation}
+
+\subsection{Aptitud, maximización y minimización}
+El AG busca siempre maximizar la aptitud $F$: al maximizar $f(\mathbf{x})$ se toma $F = f(\mathbf{x})$, mientras que al minimizar se invierte el sentido mediante $F = -f(\mathbf{x})$. Para la selección por ruleta, que exige aptitudes estrictamente positivas por usarse como proporciones, los valores de la generación actual se desplazan con un término $\varepsilon = 10^{-6}$:
+\begin{equation}
+F_i =
+\begin{cases}
+f_i - f_{\min} + \varepsilon, & \text{si se maximiza}, \\
+f_{\max} - f_i + \varepsilon, & \text{si se minimiza}.
+\end{cases}
+\end{equation}
+Todas las métricas y gráficas se reportan en la escala original de $f(\mathbf{x})$.
+
+\subsection{Operadores genéticos implementados}
+\subsubsection{Selección}
+Determina los progenitores según su aptitud y regula la \textit{presión selectiva}~\cite{goldberg1991,eiben2015}:
+\begin{itemize}
+    \item \textbf{Ruleta (proporcional)~\cite{holland1992,goldberg1991}:} cada individuo $i$ es elegido con probabilidad $p_i = F_i / \sum_{j=1}^N F_j$ mediante muestreo acumulado. Un individuo muy superior puede dominar la población y reducir la diversidad.
+    \item \textbf{Torneo:} se muestrean $k \in [2, 10]$ individuos al azar y gana el de mayor aptitud; no requiere escalamiento y controla directamente la presión selectiva mediante $k$.
+    \item \textbf{Ranking lineal:} la población se ordena de peor ($r_i=1$) a mejor ($r_i=N$) y la probabilidad depende del rango con presión $s \in [1.0, 2.0]$:
+    \begin{equation}
+    p_i = \frac{1}{N}\left[(2 - s) + 2(s - 1)\frac{r_i - 1}{N - 1}\right].
+    \end{equation}
+\end{itemize}
+
+\subsubsection{Cruce (sobre cadenas de bits)}
+Se aplica a pares de padres con probabilidad $P_c$ (en caso contrario, se copian intactos):
+\begin{itemize}
+    \item \textbf{Un punto:} se elige un corte aleatorio $c \in [1, \ell-1]$ e intercambian las colas; conserva bits cercanos juntos (sesgo posicional).
+    \item \textbf{Dos puntos:} se eligen $c_1 < c_2$ e intercambian el segmento central, tratando el cromosoma como un anillo.
+    \item \textbf{Uniforme~\cite{dejong1992}:} genera una máscara binaria de $\ell$ bits donde cada posición toma $1$ con probabilidad $p_0 \in [0.1, 0.9]$, eliminando el sesgo posicional a costa de mayor disrupción.
+\end{itemize}
+
+\subsubsection{Mutación (sobre bits)}
+Introduce variación genética sobre cada hijo. Invertir bits más significativos provoca saltos globales, mientras que los menos significativos realizan ajuste fino:
+\begin{itemize}
+    \item \textbf{Bit-flip por bit:} invierte cada bit de forma independiente con probabilidad $P_m$ (referencia $1/\ell$).
+    \item \textbf{Mutación de un bit:} con probabilidad por individuo $P_{mi}$, invierte exactamente una posición aleatoria.
+    \item \textbf{Inversión de segmento:} con probabilidad $P_{mi}$, selecciona $i < j$ e invierte el orden de los bits en $[i, j]$, conservando el número de unos pero cambiando su peso posicional.
+\end{itemize}
+
+\subsection{Elitismo y criterios de parada}
+En el reemplazo generacional, el elitismo copia intactos los $e$ mejores individuos de $P$ a la siguiente generación, garantizando una curva del mejor individuo monótona (no empeora). La ejecución finaliza al cumplirse el primero de tres criterios combinables: (1) alcanzar $T$ generaciones, (2) error al óptimo conocido $|f(\mathbf{x}^*) - f_{\text{óptimo}}| < \varepsilon$, o (3) estancamiento tras $G$ generaciones consecutivas sin mejora.
+
+\subsection{Funciones objetivo de prueba}
+El desempeño se evalúa sobre tres funciones con óptimos conocidos:
+\begin{enumerate}
+    \item \textbf{Rastrigin} (minimizar, $n$ variables en $[-5.12, 5.12]^n$, óptimo $f(\mathbf{0}) = 0$)~\cite{jamil2013}:
+    \begin{equation}
+    f(\mathbf{x}) = 10n + \sum_{i=1}^{n}\left[x_i^2 - 10\cos(2\pi x_i)\right].
+    \end{equation}
+    \item \textbf{Himmelblau} (minimizar, 2 variables en $[-5, 5]^2$, cuatro óptimos globales con $f = 0$ en $(3,2)$, $(-2.805118, 3.131312)$, $(-3.779310, -3.283186)$ y $(3.584428, -1.848126)$)~\cite{jamil2013}:
+    \begin{equation}
+    f(x, y) = (x^2 + y - 11)^2 + (x + y^2 - 7)^2.
+    \end{equation}
+    \item \textbf{Peaks} (maximizar, 2 variables en $[-3, 3]^2$, máximo global $f \approx 8.1062$ en $(-0.0093, 1.5814)$)~\cite{higham2016}:
+    \begin{equation}
+    \begin{aligned}
+    f(x, y) &= 3(1 - x)^2 e^{-x^2 - (y+1)^2} \\
+            &\quad - 10\!\left(\frac{x}{5} - x^3 - y^5\right)\!e^{-x^2 - y^2}
+            - \frac{1}{3}e^{-(x+1)^2 - y^2}.
+    \end{aligned}
+    \end{equation}
+\end{enumerate}
+
+
+\section{Diseño de la Interfaz}
+
+La aplicación se desarrolló en Python~3.12 con las librerías PySide6, Matplotlib y NumPy siguiendo una arquitectura desacoplada de tres capas (\textit{Vista--Controlador--Motor}) que evita cualquier parámetro fijo en código y permite ejecutar el motor tanto desde la GUI como en lote por consola:
+
+\begin{itemize}
+    \item \textbf{Vista (\texttt{gui/}, \texttt{main.py}):} \texttt{MainWindow} organiza seis paneles \texttt{QGroupBox} (\textit{Problema}, \textit{Codificación} con $\ell$ en vivo, \textit{Operadores} con visibilidad dinámica de $k$, $s$, $p_0$, $P_m$ o $P_{mi}$, \textit{Parámetros}, \textit{Parada} y \textit{Ejecución}), \textit{tooltips} y validación segura (\texttt{QMessageBox}).
+    \item \textbf{Controlador (\texttt{controller/}):} \texttt{GAController} y \texttt{GAWorker(QThread)} ejecutan corridas en segundo plano con señales Qt (\texttt{generation\_updated}, \texttt{run\_finished}, \texttt{experiment\_finished}, \texttt{error\_occurred}), bandera atómica \texttt{stop\_requested}, multicorrida consecutiva y exportación a CSV, JSON y PNG.
+    \item \textbf{Modelo (\texttt{ga/}, \texttt{functions/}):} funciones vectorizadas (\texttt{benchmarks.py}), configuración validada (\texttt{GAConfig}), codificación binaria (\texttt{encoding.py}), operadores registrados en diccionarios (\texttt{selection.py}, \texttt{crossover.py}, \texttt{mutation.py}) y ciclo generacional (\texttt{engine.py}).
+\end{itemize}
+
+Las gráficas en tiempo real (\texttt{gui/plots.py}) usan \texttt{FigureCanvasQTAgg}: \texttt{ConvergencePlotCanvas} traza mejor, media y peor $f(\mathbf{x})$ junto al óptimo conocido, y \texttt{ContourPlotCanvas} cachea los contornos 2D ($n=2$) actualizando los individuos en cada generación (Fig.~\ref{fig:gui_full}).
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.60\textwidth]{figures/gui_himmelblau_full.png}
+    \caption{Captura de la aplicación de escritorio ejecutando Himmelblau ($n=2$, vista combinada).}
+    \label{fig:gui_full}
+\end{figure*}
+
+
+\section{Pruebas y Resultados}
+
+\subsection{Protocolo y configuración reproducible}
+Antes de la experimentación se validó mediante pruebas unitarias (\texttt{unittest}) que las funciones devuelven $0$, $0$ y $8.1062$ en sus óptimos, que una misma semilla produce cromosomas idénticos bit a bit y que la curva del mejor individuo es monótona para $e \ge 1$. Para evaluar los operadores se ejecutaron en lote 90 corridas independientes (9 configuraciones $\times$ semillas $1$ a $10$) invocando directamente \texttt{ga/engine.py} desde \texttt{experiments/run\_experiments.py}.
+
+La configuración base fija es: $N = 50$, $T = 200$, $L = 16$ bits por variable ($\ell = 160$ y $P_m = 1/160 = 0.00625$ en Rastrigin con $n=10$; $\ell = 32$ y $P_m = 1/32 = 0.03125$ en Himmelblau y Peaks), $P_c = 0.8$, $e = 1$, selección por torneo ($k = 3$), cruce de dos puntos y mutación \textit{bit-flip}. En cada experimento se modificó únicamente un factor; la tasa de éxito y las generaciones hasta $\varepsilon$ se midieron con umbral $\varepsilon = 10^{-3}$.
+
+\subsection{Experimento E1: Operadores de selección en Rastrigin (\texorpdfstring{$n=10$}{n=10})}
+La Tabla~\ref{tab:e1} y la Fig.~\ref{fig:conv_all}~(izq.) resumen las 30 corridas de E1 sobre Rastrigin ($n=10$, minimizar, $f^* = 0$). Ninguna variante alcanzó el umbral $\varepsilon = 10^{-3}$ en 200 generaciones dado el espacio binario de 160 bits; \textit{Ranking lineal} ($s=1.5$) obtuvo el mejor mínimo ($2.210592$) y la menor media ($8.481893$), mientras que \textit{Torneo} ($k=3$) registró la media más alta ($11.444490$) y mayor dispersión ($5.239072$).
+
+\begin{table}[htbp]
+\centering
+\caption{Métricas de E1: Selección en Rastrigin ($n=10$, semillas 1--10).}
+\label{tab:e1}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+Variante & Mejor & Media & Desv. Est. & Error med. & Éxito & Gen.$\le\varepsilon$ \\
+\midrule
+Ruleta & 4.5263 & 8.8594 & 2.6291 & 8.8594 & 0.0\% & -- \\
+Torneo ($k=3$) & 5.2173 & 11.4445 & 5.2391 & 11.4445 & 0.0\% & -- \\
+Ranking ($s=1.5$) & \textbf{2.2106} & \textbf{8.4819} & 3.1204 & \textbf{8.4819} & 0.0\% & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Experimento E2: Operadores de cruce en Himmelblau (\texorpdfstring{$n=2$}{n=2})}
+La Tabla~\ref{tab:e2} y la Fig.~\ref{fig:conv_all}~(centro) presentan las 30 corridas de E2 sobre Himmelblau ($f^* = 0$). Tanto el cruce de un punto como el de dos puntos lograron una tasa de éxito del $80.0\%$, pero el cruce de dos puntos alcanzó $\varepsilon = 10^{-3}$ en menos generaciones ($38.0$ frente a $51.2$). En contraste, el cruce uniforme ($p_0=0.5$) obtuvo solo $10.0\%$ de éxito y mayor error medio ($0.006039$).
+
+Respecto a los cuatro óptimos globales $\mathcal{O}_1=(3,2)$, $\mathcal{O}_2=(-2.805,3.131)$, $\mathcal{O}_3=(-3.779,-3.283)$ y $\mathcal{O}_4=(3.584,-1.848)$, la distribución de convergencia en las 10 semillas fue: un punto $\{4, 3, 0, 3\}$, dos puntos $\{4, 2, 0, 4\}$ y uniforme $\{1, 3, 0, 6\}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Métricas de E2: Cruce en Himmelblau ($n=2$, semillas 1--10).}
+\label{tab:e2}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+Variante & Mejor & Media & Desv. Est. & Error med. & Éxito & Gen.$\le\varepsilon$ \\
+\midrule
+Un punto & 0.0000 & \textbf{0.0013} & 0.0034 & \textbf{0.0013} & \textbf{80.0\%} & 51.2 \\
+Dos puntos & 0.0000 & 0.0025 & 0.0052 & 0.0025 & \textbf{80.0\%} & \textbf{38.0} \\
+Uniforme ($p_0{=}0.5$) & 0.0000 & 0.0060 & 0.0051 & 0.0060 & 10.0\% & 12.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Experimento E3: Operadores de mutación en Peaks (\texorpdfstring{$n=2$}{n=2})}
+La Tabla~\ref{tab:e3} y la Fig.~\ref{fig:conv_all}~(der.) muestran los resultados de E3 sobre Peaks (maximizar, $f^* \approx 8.106214$). Los tres operadores alcanzaron el máximo global ($8.106214$). \textit{Bit-flip} obtuvo la mayor tasa de éxito ($80.0\%$) y convergencia más rápida al umbral ($14.8$ generaciones), pero con mayor desviación estándar ($0.034123$). La \textit{inversión de segmento} ($P_{mi}=0.2$) logró el menor error medio final ($0.000897$) y la media más alta ($8.105316$), seguida muy de cerca por \textit{mutación de un bit} ($0.001005$ de error medio y menor dispersión $0.001154$). La Fig.~\ref{fig:conv_all}~(abajo) ilustra las capturas de curvas de nivel generadas en la interfaz para las funciones bidimensionales.
+
+\begin{table}[htbp]
+\centering
+\caption{Métricas de E3: Mutación en Peaks ($n=2$, semillas 1--10).}
+\label{tab:e3}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+Variante & Mejor & Media & Desv. Est. & Error med. & Éxito & Gen.$\le\varepsilon$ \\
+\midrule
+Bit-flip ($1/\ell$) & 8.1062 & 8.0948 & 0.0341 & 0.0114 & \textbf{80.0\%} & \textbf{14.8} \\
+Un bit ($P_{mi}{=}0.2$) & 8.1062 & 8.1052 & \textbf{0.0012} & 0.0010 & 70.0\% & 16.3 \\
+Inversión ($P_{mi}{=}0.2$) & 8.1062 & \textbf{8.1053} & 0.0013 & \textbf{0.0009} & 70.0\% & 18.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.295\textwidth]{figures/E1_rastrigin_convergence.png}\hfill
+    \includegraphics[width=0.295\textwidth]{figures/E2_himmelblau_convergence.png}\hfill
+    \includegraphics[width=0.295\textwidth]{figures/E3_peaks_convergence.png}\\[2pt]
+    \includegraphics[width=0.285\textwidth]{figures/gui_rastrigin_2d_contour.png}\hfill
+    \includegraphics[width=0.285\textwidth]{figures/gui_himmelblau_contour.png}\hfill
+    \includegraphics[width=0.285\textwidth]{figures/gui_peaks_contour.png}
+    \caption{Arriba: convergencia promedio (gen.~0--200, 10 semillas, $\pm 1\sigma$) para E1, E2 y E3. Abajo: capturas del lienzo 2D en la interfaz (semilla~1, $T=200$; población en blanco, mejor en rojo, óptimos en verde).}
+    \label{fig:conv_all}
+\end{figure*}
+
+
+\section{Discusión y Conclusiones}
+
+\subsection{Análisis de presión selectiva en E1 (Rastrigin, \texorpdfstring{$n=10$}{n=10})}
+En Rastrigin ($n=10$, $\ell=160$ bits), Torneo ($k=3$) es el método que converge más rápido inicialmente: reduce el mejor valor promedio de $115.503$ (gen.~0) a $40.322$ (gen.~10) y $20.782$ (gen.~25), frente a $51.033$ y $27.555$ en ruleta o $64.257$ y $38.445$ en ranking. Sin embargo, esta elevada presión selectiva disminuye bruscamente la diversidad (la media poblacional cae de $185.82$ a $28.635$ en la gen.~25), provocando que torneo sea también el operador que más cae en convergencia prematura: a partir de la generación~50 queda atrapado en mínimos locales subóptimos (semillas~2, 6 y 9 terminan en $16.33$, $20.84$ y $16.38$), exhibiendo la peor media ($11.4445$) y mayor desviación ($5.2391$).
+
+Por el contrario, Ranking lineal ($s=1.5$) regula la presión selectiva con independencia de la escala de $f$, preservando mayor diversidad hasta el final (media poblacional $32.525$ frente a $18.611$ en torneo). Esto sostiene una exploración prolongada que permite escapar de óptimos locales y alcanzar el mejor mínimo ($2.2106$) y la mejor media ($8.4819$). La ruleta con desplazamiento positivo muestra un comportamiento intermedio ($8.8594$ de media y menor dispersión $2.6291$).
+
+\subsection{Sesgo posicional y disrupción en E2 (Himmelblau)}
+Los cruces de un punto y dos puntos preservan bloques contiguos de bits dentro de los segmentos de $x_1$ y $x_2$, alcanzando ambos una tasa de éxito del $80.0\%$. El cruce de dos puntos presenta menor sesgo posicional (trata el cromosoma como anillo) y converge al umbral $\varepsilon=10^{-3}$ en menos generaciones ($38.0$ frente a $51.2$ en un punto), facilitando la explotación simultánea de ambas variables. En cambio, el cruce uniforme ($p_0=0.5$) elimina el sesgo posicional a costa de una alta disrupción (intercambia cerca del $50\%$ de los bits), destruyendo esquemas de bits más significativos ya alineados y reduciendo la tasa de éxito al $10.0\%$ (error medio $0.006039$).
+
+En cuanto a los cuatro óptimos globales $\mathcal{O}_1=(3,2)$, $\mathcal{O}_2=(-2.805,3.131)$, $\mathcal{O}_3=(-3.779,-3.283)$ y $\mathcal{O}_4=(3.584,-1.848)$, las 10 corridas de cada variante se distribuyeron así: un punto $\{4,3,0,3\}$, dos puntos $\{4,2,0,4\}$ y uniforme $\{1,3,0,6\}$. Ninguna corrida convergió a $\mathcal{O}_3$ debido a su menor atracción inicial en estas semillas, mientras que la disrupción del cruce uniforme sesgó la convergencia hacia la cuenca de $\mathcal{O}_4$ ($6$ de $10$ corridas).
+
+\subsection{Precisión final de mutación en E3 (Peaks, maximización)}
+El operador de inversión de segmento ($P_{mi}=0.2$) logra el menor error medio final ($0.000897$) y la mayor media ($8.105316$), seguido muy de cerca por mutación de un bit ($P_{mi}=0.2$) ($0.001005$ de error y menor desviación $0.001154$). Ambos operan con probabilidad por individuo ($80\%$ de hijos sin mutar), favoreciendo la explotación refinada en torno al máximo global $(-0.0093, 1.5814)$. Por su parte, \textit{bit-flip} ($P_m=1/\ell$) aporta mayor exploración inicial (mayor éxito $80.0\%$ y llegada en $14.8$ generaciones), pero al poder mutar varios bits en un mismo cromosoma sufrió un caso atípico en la semilla~10 ($7.997761$), elevando su error medio ($0.011376$) y desviación estándar ($0.034123$). La inversión de segmento combina esa baja tasa por individuo con la reubicación conservativa de bits, logrando el ajuste promedio más preciso.
+
+\subsection{Conclusiones}
+La separación Vista--Controlador--Motor permitió validar los operadores en PySide6 en tiempo real y replicar 90 corridas en lote con exactitud determinista. Los experimentos confirman que la eficacia del AG binario depende del equilibrio entre presión selectiva y disrupción: en alta dimensión multimodal conviene moderar la presión (ranking lineal), en problemas bidimensionales de segmentos contiguos el cruce de dos puntos acelera la convergencia sin romper bloques constructivos, y para ajuste fino cercano al óptimo las mutaciones acotadas por individuo superan en estabilidad al \textit{bit-flip} independiente.
+
+
+\section{Ética y Declaración de Uso de IA}
+Todos los operadores genéticos (selección, cruce y mutación) y el ciclo generacional fueron implementados desde cero en NumPy sin recurrir a librerías externas de algoritmos evolutivos, garantizando reproducibilidad mediante control explícito de semillas aleatorias.
+
+\textit{Declaración de uso de herramientas de IA:} La realización de pruebas automáticas, unitarias y la redacción preliminar de este documento se utilizó un asistente basado en inteligencia artificial como apoyo técnico (Gemini).
+
+
+\begin{thebibliography}{9}
+
+\bibitem{holland1992}
+J. H. Holland, \textit{Adaptation in Natural and Artificial Systems}. Cambridge, MA, USA: The MIT Press, 1992 (orig. 1975), doi: \href{https://doi.org/10.7551/mitpress/1090.001.0001}{10.7551/mitpress/1090.001.0001}.
+
+\bibitem{goldberg1991}
+D. E. Goldberg and K. Deb, ``A Comparative Analysis of Selection Schemes Used in Genetic Algorithms,'' in \textit{Foundations of Genetic Algorithms}, G. J. E. Rawlins, Ed. San Mateo, CA, USA: Elsevier, 1991, pp. 69--93, doi: \href{https://doi.org/10.1016/B978-0-08-050684-5.50008-2}{10.1016/B978-0-08-050684-5.50008-2}.
+
+\bibitem{dejong1992}
+K. A. De Jong and W. M. Spears, ``A formal analysis of the role of multi-point crossover in genetic algorithms,'' \textit{Ann. Math. Artif. Intell.}, vol. 5, no. 1, pp. 1--26, 1992, doi: \href{https://doi.org/10.1007/BF01530777}{10.1007/BF01530777}.
+
+\bibitem{michalewicz1996}
+Z. Michalewicz, \textit{Genetic Algorithms + Data Structures = Evolution Programs}, 3rd ed. Berlin, Germany: Springer, 1996, doi: \href{https://doi.org/10.1007/978-3-662-03315-9}{10.1007/978-3-662-03315-9}.
+
+\bibitem{eiben2015}
+A. E. Eiben and J. E. Smith, \textit{Introduction to Evolutionary Computing}, 2nd ed., Natural Computing Series. Berlin, Germany: Springer, 2015, doi: \href{https://doi.org/10.1007/978-3-662-44874-8}{10.1007/978-3-662-44874-8}.
+
+\bibitem{jamil2013}
+M. Jamil and X.-S. Yang, ``A literature survey of benchmark functions for global optimisation problems,'' \textit{Int. J. Math. Model. Numer. Optim.}, vol. 4, no. 2, pp. 150--194, 2013, doi: \href{https://doi.org/10.1504/IJMMNO.2013.055204}{10.1504/IJMMNO.2013.055204}.
+
+\bibitem{higham2016}
+D. J. Higham and N. J. Higham, \textit{MATLAB Guide}, 3rd ed. Philadelphia, PA, USA: SIAM, 2016, doi: \href{https://doi.org/10.1137/1.9781611974669}{10.1137/1.9781611974669}.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,50 @@
+% Tablas generadas automáticamente por experiments/run_experiments.py
+% Requiere \usepackage{booktabs} en el preámbulo de LaTeX.
+
+% E1: Operadores de selección en Rastrigin (n = 10)
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados de E1: Operadores de selección en Rastrigin (n = 10) (10 corridas, semillas 1--10).}
+  \label{tab:e1}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Configuración & Mejor & Media & Desv. Est. & Error medio & Tasa éxito (\%) & Gen. hasta $\varepsilon$ \\
+    \midrule
+    Ruleta (proporcional) & 4.526341 & 8.859416 & 2.629084 & 8.859416 & 0.0\% & -- \\
+    Torneo (k = 3) & 5.217344 & 11.444490 & 5.239072 & 11.444490 & 0.0\% & -- \\
+    Ranking lineal (s = 1.5) & 2.210592 & 8.481893 & 3.120425 & 8.481893 & 0.0\% & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% E2: Operadores de cruce en Himmelblau (n = 2)
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados de E2: Operadores de cruce en Himmelblau (n = 2) (10 corridas, semillas 1--10).}
+  \label{tab:e2}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Configuración & Mejor & Media & Desv. Est. & Error medio & Tasa éxito (\%) & Gen. hasta $\varepsilon$ \\
+    \midrule
+    Cruce de un punto & 0.000000 & 0.001256 & 0.003351 & 0.001256 & 80.0\% & 51.2 \\
+    Cruce de dos puntos & 0.000000 & 0.002468 & 0.005181 & 0.002468 & 80.0\% & 38.0 \\
+    Cruce uniforme (p$_0$ = 0.5) & 0.000000 & 0.006039 & 0.005082 & 0.006039 & 10.0\% & 12.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% E3: Operadores de mutación en Peaks (n = 2)
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados de E3: Operadores de mutación en Peaks (n = 2) (10 corridas, semillas 1--10).}
+  \label{tab:e3}
+  \begin{tabular}{lcccccc}
+    \toprule
+    Configuración & Mejor & Media & Desv. Est. & Error medio & Tasa éxito (\%) & Gen. hasta $\varepsilon$ \\
+    \midrule
+    Bit-flip por bit (Pm = 1/$\ell$) & 8.106214 & 8.094838 & 0.034123 & 0.011376 & 80.0\% & 14.8 \\
+    Mutación de un bit (Pm$_i$ = 0.2) & 8.106214 & 8.105208 & 0.001154 & 0.001005 & 70.0\% & 16.3 \\
+    Inversión de segmento (Pm$_i$ = 0.2) & 8.106214 & 8.105316 & 0.001303 & 0.000897 & 70.0\% & 18.6 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
